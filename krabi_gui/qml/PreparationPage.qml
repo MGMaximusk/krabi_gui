@@ -7,6 +7,8 @@ Item {
     id: root
     required property var palette
 
+    property bool _confirmPoweroff: false
+
     Rectangle { anchors.fill: parent; color: root.palette.bg }
 
     ColumnLayout {
@@ -189,6 +191,38 @@ Item {
 
         Item { Layout.preferredHeight: 24 }
 
+        // ── Recalage ──────────────────────────────────────────────────
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter
+            width: 200; height: 44
+            radius: 10
+            color: recalageArea.pressed      ? "#1e3a5f"
+                 : recalageArea.containsMouse ? "#1e3a8a"
+                 : root.palette.surface
+            border.color: root.palette.accent
+            border.width: 1
+
+            Behavior on color { ColorAnimation { duration: 150 } }
+
+            Text {
+                anchors.centerIn: parent
+                text:  "RECALAGE BORDURE"
+                color: root.palette.accent
+                font.pixelSize:   12
+                font.weight:      Font.DemiBold
+                font.letterSpacing: 1
+            }
+            MouseArea {
+                id: recalageArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape:  Qt.PointingHandCursor
+                onClicked:    match.triggerRecalage()
+            }
+        }
+
+        Item { Layout.preferredHeight: 24 }
+
         // ── Actions ───────────────────────────────────────────────────
         Row {
             Layout.alignment: Qt.AlignHCenter
@@ -249,6 +283,194 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: match.start()
+                }
+            }
+        }
+    }
+
+    // ── Poweroff button — bottom-left corner ──────────────────────────────
+    Rectangle {
+        id:                   pwrBtn
+        anchors.left:         parent.left
+        anchors.bottom:       parent.bottom
+        anchors.leftMargin:   12
+        anchors.bottomMargin: 12
+        width: 96; height: 36
+        radius:       8
+        color:        pwrArea.pressed       ? "#7f1d1d"
+                    : pwrArea.containsMouse ? "#3d1010"
+                    : "#1f0e0e"
+        border.color: "#ef4444"
+        border.width: 1
+        Behavior on color { ColorAnimation { duration: 150 } }
+
+        Text {
+            anchors.centerIn:  parent
+            text:              "ÉTEINDRE"
+            color:             "#fca5a5"
+            font.pixelSize:    12
+            font.weight:       Font.DemiBold
+            font.letterSpacing: 1
+        }
+        MouseArea {
+            id:           pwrArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape:  Qt.PointingHandCursor
+            onClicked:    root._confirmPoweroff = true
+        }
+    }
+
+    // ── REC toggle — bottom-left, right of poweroff ───────────────────────
+    Rectangle {
+        anchors.left:         pwrBtn.right
+        anchors.bottom:       parent.bottom
+        anchors.leftMargin:   8
+        anchors.bottomMargin: 12
+        width: 80; height: 36
+        radius:       8
+        color:        diagnostics.recording ? "#7f1d1d" : "#1a1000"
+        border.color: diagnostics.recording ? "#ef4444" : "#374151"
+        border.width: 1
+        Behavior on color        { ColorAnimation { duration: 150 } }
+        Behavior on border.color { ColorAnimation { duration: 150 } }
+
+        Row {
+            anchors.centerIn: parent
+            spacing: 6
+
+            Rectangle {
+                width: 8; height: 8; radius: 4
+                anchors.verticalCenter: parent.verticalCenter
+                color: diagnostics.recording ? "#ef4444" : "#374151"
+                Behavior on color { ColorAnimation { duration: 150 } }
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text:  "REC"
+                color: diagnostics.recording ? "#fca5a5" : "#6b7280"
+                font.pixelSize: 12; font.family: "Monospace"; font.weight: Font.Bold
+            }
+        }
+        MouseArea {
+            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+            onClicked: diagnostics.toggleRecording()
+        }
+    }
+
+    // ── Restart krabi_color — bottom-right corner ──────────────────────────
+    Rectangle {
+        anchors.right:        parent.right
+        anchors.bottom:       parent.bottom
+        anchors.rightMargin:  12
+        anchors.bottomMargin: 12
+        width: 124; height: 36
+        radius:       8
+        color:        restartArea.pressed       ? "#422006"
+                    : restartArea.containsMouse ? "#2a1a00"
+                    : "#1a1000"
+        border.color: "#f59e0b"
+        border.width: 1
+        Behavior on color { ColorAnimation { duration: 150 } }
+
+        Text {
+            anchors.centerIn:   parent
+            text:               "RESTART COLOR"
+            color:              "#fcd34d"
+            font.pixelSize:     11
+            font.weight:        Font.DemiBold
+            font.letterSpacing: 1
+        }
+        MouseArea {
+            id:           restartArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape:  Qt.PointingHandCursor
+            onClicked:    diagnostics.restartKrabiColor()
+        }
+    }
+
+    // ── Poweroff confirmation overlay ──────────────────────────────────────
+    Rectangle {
+        anchors.fill: parent
+        color:   "#b0000000"
+        visible: root._confirmPoweroff
+        z:       10
+
+        Rectangle {
+            anchors.centerIn: parent
+            width:  320
+            height: 160
+            radius: 16
+            color:        root.palette.surface
+            border.color: "#ef4444"
+            border.width: 2
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 20
+
+                Text {
+                    Layout.alignment:   Qt.AlignHCenter
+                    text:               "ÉTEINDRE LE ROBOT ?"
+                    color:              root.palette.textPri
+                    font.pixelSize:     16
+                    font.weight:        Font.Bold
+                    font.letterSpacing: 1
+                }
+
+                Row {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 16
+
+                    Rectangle {
+                        width: 120; height: 44
+                        radius:       10
+                        color:        cancelPwrArea.pressed ? root.palette.surface2 : root.palette.surface
+                        border.color: root.palette.border
+                        border.width: 1
+                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text:        "ANNULER"
+                            color:       root.palette.textSec
+                            font.pixelSize: 13
+                            font.weight:    Font.DemiBold
+                        }
+                        MouseArea {
+                            id:           cancelPwrArea
+                            anchors.fill: parent
+                            cursorShape:  Qt.PointingHandCursor
+                            onClicked:    root._confirmPoweroff = false
+                        }
+                    }
+
+                    Rectangle {
+                        width: 120; height: 44
+                        radius:       10
+                        color:        confirmPwrArea.pressed ? "#7f1d1d" : "#1f0e0e"
+                        border.color: "#ef4444"
+                        border.width: 1
+                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text:        "ÉTEINDRE"
+                            color:       "#fca5a5"
+                            font.pixelSize: 13
+                            font.weight:    Font.DemiBold
+                        }
+                        MouseArea {
+                            id:           confirmPwrArea
+                            anchors.fill: parent
+                            cursorShape:  Qt.PointingHandCursor
+                            onClicked: {
+                                root._confirmPoweroff = false
+                                diagnostics.poweroff()
+                            }
+                        }
+                    }
                 }
             }
         }
