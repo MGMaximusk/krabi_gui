@@ -4,7 +4,9 @@ export struct DiagItem {
     name: string,
     ok: bool,
     warning: bool,
+    level: int,       // 0 OK, 1 WARN, 2 ERROR, 3 STALE
     message: string,
+    details: string,  // key: value, one per line
 }
 
 export global Theme {
@@ -44,7 +46,7 @@ export global Backend {
     in property <string> robot-y-text: "0.000 m";
     in property <string> robot-angle-text: "0.0°";
     in property <string> robot-path;         // SVG path of the robot, in table metres
-    in property <string> robot-arrow-path;   // small arrow of the robot, Recalage map
+    in property <string> robot-arrow-path;   // small arrow of the robot, Carte page
     in property <bool> obstacle-front-visible;
     in property <float> obstacle-front-x;
     in property <float> obstacle-front-y;
@@ -55,10 +57,8 @@ export global Backend {
     // ── Batteries ──────────────────────────────────────────────────────────
     in property <string> power-short-text: "P: —V";
     in property <bool> power-ok;
-    in property <string> power-long-text: "—";
     in property <string> elec-short-text: "E: —V";
     in property <bool> elec-ok;
-    in property <string> elec-long-text: "—";
 
     // ── Tirette ────────────────────────────────────────────────────────────
     in property <bool> tirette-known;
@@ -70,15 +70,13 @@ export global Backend {
     in property <bool> can-recalage;
     in property <bool> can-restart;
     in property <bool> restarting;
-    in property <bool> has-pose;
-    in property <float> pose-x;
-    in property <float> pose-y;
-    in property <string> pose-text;
-    in property <string> target-arrow-path;  // arrow of the pose to reach
-    in property <string> message;
+    in property <string> message;  // refusal of a service (start_recalage, pull_tirette)
+    in property <bool> simu;       // a click on the tirette pulls the simulated one
 
     // ── Diagnostics ────────────────────────────────────────────────────────
     in property <[DiagItem]> ros-items;
+    in property <DiagItem> selected-diag;  // ROS diagnostic shown in detail
+    in property <bool> has-selection;
     in property <[DiagItem]> services;
     in property <bool> can-bus;
     in property <bool> wifi;
@@ -97,6 +95,8 @@ export global Backend {
     callback start-match();
     callback stop-match();
     callback start-recalage();
+    callback pull-tirette();
+    callback select-diagnostic(string);
     callback restart();
     callback poweroff();
     callback toggle-recording();

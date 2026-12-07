@@ -97,6 +97,7 @@ export component StateBanner inherits Rectangle {
           kind == "wait"  ? #facc15
         : kind == "busy"  ? #1e3a8a
         : kind == "ready" ? #15803d
+        : kind == "warn"  ? #92400e
         : kind == "error" ? #991b1b
         : kind == "match" ? #181c28
         : kind == "end"   ? #422006
@@ -105,6 +106,7 @@ export component StateBanner inherits Rectangle {
           kind == "wait"  ? #1a1000
         : kind == "busy"  ? #dbeafe
         : kind == "ready" ? #f0fdf4
+        : kind == "warn"  ? #fffbeb
         : kind == "error" ? #fef2f2
         : kind == "match" ? #86efac
         : kind == "end"   ? #fcd34d
@@ -113,6 +115,7 @@ export component StateBanner inherits Rectangle {
           kind == "wait"  ? #facc15
         : kind == "busy"  ? #3b82f6
         : kind == "ready" ? #22c55e
+        : kind == "warn"  ? #f59e0b
         : kind == "error" ? #ef4444
         : kind == "match" ? #22c55e
         : kind == "end"   ? #f59e0b
@@ -200,10 +203,23 @@ export component DiagnosticItem inherits Rectangle {
     in property <bool> status: true;
     in property <bool> warning: false;  // WARN level (orange), only when status is false
     in property <string> value;         // shown instead of OK / KO / WARN when set
+    in property <bool> selected: false;
+    in property <bool> clickable: false;
+    in property <length> row-height: 36px;
+    // Widest the name and the value are kept whole, beyond that they are cut ("…")
+    in property <length> name-max: 200px;
+    in property <length> value-max: 240px;
+    callback clicked();
 
     property <color> tone: status ? #22c55e : (warning ? #f59e0b : #ef4444);
 
-    height: 36px;
+    height: root.row-height;
+    background: selected ? Theme.surface2 : transparent;
+    border-radius: 6px;
+
+    if root.clickable: TouchArea {
+        clicked => { root.clicked(); }
+    }
 
     HorizontalLayout {
         padding-left: 4px;
@@ -232,8 +248,11 @@ export component DiagnosticItem inherits Rectangle {
                 animate background { duration: 300ms; }
             }
         }
+        // Name and value are both cut if they do not fit, but neither takes all the room.
+        // A long message is cut here: the full text is in the detail panel
         Text {
             horizontal-stretch: 1;
+            min-width: Math.min(self.preferred-width, root.name-max);
             text: root.name;
             color: Theme.text-pri;
             font-size: 13px;
@@ -241,7 +260,11 @@ export component DiagnosticItem inherits Rectangle {
             overflow: elide;
         }
         Text {
+            horizontal-stretch: 1;
+            min-width: Math.min(self.preferred-width, root.value-max);
+            horizontal-alignment: right;
             text: root.value != "" ? root.value : (root.status ? "OK" : (root.warning ? "WARN" : "KO"));
+            overflow: elide;
             color: root.tone;
             font-size: 12px;
             font-weight: 600;

@@ -105,11 +105,14 @@ export component PreparationPage inherits Rectangle {
         }
         Rectangle { height: 24px; }
 
-        // ── Tirette ───────────────────────────────────────────────────
-        Caption { text: "TIRETTE"; }
+        // ── Pre-match: tirette and recalage ───────────────────────────
+        Caption { text: "PRÉ-MATCH"; }
         Rectangle { height: 10px; }
         HorizontalLayout {
             alignment: center;
+            spacing: 16px;
+
+            // In simulation, a click pulls the simulated tirette
             Rectangle {
                 width: 200px;
                 height: 44px;
@@ -143,9 +146,36 @@ export component PreparationPage inherits Rectangle {
                         animate color { duration: 250ms; }
                     }
                 }
+                TouchArea {
+                    enabled: Backend.simu;
+                    clicked => { Backend.pull-tirette(); }
+                }
+            }
+
+            PillButton {
+                width: 200px;
+                height: 44px;
+                text: "LANCER LE RECALAGE";
+                font-size: 12px;
+                enabled: Backend.can-recalage;
+                fg: Backend.can-recalage ? #dbeafe : Theme.text-sec;
+                bg: Backend.can-recalage ? #1e3a8a : Theme.surface;
+                bg-pressed: #1e3a5f;
+                line: Backend.can-recalage ? Theme.accent : Theme.border;
+                clicked => { Backend.start-recalage(); }
             }
         }
-        Rectangle { height: 24px; }
+        // Refusal of the robot (or of the simulated tirette)
+        Text {
+            height: 20px;
+            text: Backend.message;
+            color: #fca5a5;
+            font-size: 12px;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Rectangle { height: 4px; }
 
         // ── Actions ───────────────────────────────────────────────────
         HorizontalLayout {

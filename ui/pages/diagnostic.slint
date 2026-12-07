@@ -1,14 +1,80 @@
-import { Theme, Backend } from "../globals.slint";
+import { Theme, Backend, DiagItem } from "../globals.slint";
 import { DiagnosticItem, DiagnosticSection } from "../components.slint";
+
+// Full message and values of the selected ROS diagnostic
+component DiagnosticDetail inherits Rectangle {
+    property <DiagItem> d: Backend.selected-diag;
+    property <color> tone: d.level == 0 ? Theme.green : d.level == 1 ? Theme.yellow : Theme.red;
+
+    background: Theme.surface;
+    border-radius: 10px;
+    border-color: Theme.border;
+    border-width: 1px;
+
+    if !Backend.has-selection: Text {
+        text: "Touchez un diagnostic de la liste ROS pour voir son message en entier";
+        color: Theme.text-sec;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if Backend.has-selection: VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.d.name;
+                color: Theme.text-pri;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.d.level == 0 ? "OK" : root.d.level == 1 ? "WARN" : root.d.level == 2 ? "ERROR" : "STALE";
+                color: root.tone;
+                font-size: 13px;
+                font-weight: 700;
+                font-family: "Monospace";
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        Flickable {
+            vertical-stretch: 1;
+            content-height: msg.preferred-height + (root.d.details != "" ? det.preferred-height + 8px : 0px);
+            msg := Text {
+                y: 0px;
+                width: parent.width;
+                text: root.d.message;
+                color: root.tone;
+                font-size: 14px;
+                font-family: "Monospace";
+                wrap: word-wrap;
+            }
+            det := Text {
+                y: msg.preferred-height + 8px;
+                width: parent.width;
+                text: root.d.details;
+                color: Theme.text-sec;
+                font-size: 12px;
+                font-family: "Monospace";
+                wrap: word-wrap;
+            }
+        }
+    }
+}
 
 export component DiagnosticPage inherits Rectangle {
     background: Theme.bg;
 
     VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
+        padding: 12px;
+        spacing: 10px;
 
         HorizontalLayout {
+            vertical-stretch: 1;
             spacing: 12px;
 
             // ── ROS diagnostics ────────────────────────────────────────
@@ -52,6 +118,9 @@ export component DiagnosticPage inherits Rectangle {
                                     status: item.ok;
                                     warning: item.warning;
                                     value: item.message;
+                                    clickable: true;
+                                    selected: Backend.has-selection && Backend.selected-diag.name == item.name;
+                                    clicked => { Backend.select-diagnostic(item.name); }
                                 }
                             }
                         }
@@ -68,13 +137,14 @@ export component DiagnosticPage inherits Rectangle {
 
             // ── Right column: CAN / WiFi / services ────────────────────
             DiagnosticSection {
-                width: 180px;
+                width: 220px;
                 title: "Système";
 
-                DiagnosticItem { name: "Bus CAN"; status: Backend.can-bus; }
-                DiagnosticItem { name: "Wi-Fi"; status: Backend.wifi; value: Backend.wifi-ip; }
+                DiagnosticItem { row-height: 28px; name-max: 78px; value-max: 62px; name: "Bus CAN"; status: Backend.can-bus; }
+                DiagnosticItem { row-height: 28px; name-max: 78px; value-max: 100px; name: "Wi-Fi"; status: Backend.wifi; value: Backend.wifi-ip; }
                 Rectangle { height: 1px; background: Theme.border; }
                 for s in Backend.services: DiagnosticItem {
+                    row-height: 28px; name-max: 78px; value-max: 62px;
                     name: s.name;
                     status: s.ok;
                     warning: s.warning;
@@ -83,21 +153,9 @@ export component DiagnosticPage inherits Rectangle {
             }
         }
 
-        // ── Batteries ──────────────────────────────────────────────────
-        DiagnosticSection {
-            height: 140px;
-            title: "Batteries";
-
-            DiagnosticItem {
-                name: "Batterie puissance";
-                status: Backend.power-ok;
-                value: Backend.power-long-text;
-            }
-            DiagnosticItem {
-                name: "Batterie électronique";
-                status: Backend.elec-ok;
-                value: Backend.elec-long-text;
-            }
+        // ── Detail of the ROS diagnostic you tap ───────────────────────
+        DiagnosticDetail {
+            height: 150px;
         }
     }
 }

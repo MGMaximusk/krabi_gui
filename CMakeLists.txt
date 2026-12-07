@@ -46,13 +46,19 @@ add_library(krabi_gui_core STATIC
 target_include_directories(krabi_gui_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 
+# ── The ROS node of the GUI (no Slint), tested with a fake simulator ────────
+add_library(krabi_gui_ros STATIC src/ros_node.cpp)
+target_link_libraries(krabi_gui_ros PUBLIC krabi_gui_core)
+ament_target_dependencies(krabi_gui_ros PUBLIC
+  rclcpp builtin_interfaces diagnostic_msgs geometry_msgs krabi_msgs sensor_msgs std_msgs
+  std_srvs tf2 tf2_geometry_msgs tf2_ros)
+
 # ── The GUI ──────────────────────────────────────────────────────────────────
 add_executable(krabi_gui
   src/app.cpp
   src/camera.cpp
-  src/main.cpp
-  src/ros_node.cpp)
-target_link_libraries(krabi_gui krabi_gui_core Slint::Slint)
+  src/main.cpp)
+target_link_libraries(krabi_gui krabi_gui_ros krabi_gui_core Slint::Slint)
 target_include_directories(krabi_gui PRIVATE src)
 ament_target_dependencies(krabi_gui
   rclcpp builtin_interfaces diagnostic_msgs geometry_msgs krabi_msgs sensor_msgs std_msgs
@@ -64,10 +70,16 @@ install(TARGETS krabi_gui DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  foreach(name banner pre_match geometry)
+  foreach(name banner pre_match diagnostics geometry)
     ament_add_gtest(test_${name} test/test_${name}.cpp)
     target_link_libraries(test_${name} krabi_gui_core)
   endforeach()
+
+  find_package(rosgraph_msgs REQUIRED)
+  find_package(tf2_msgs REQUIRED)
+  ament_add_gtest(test_ros_node test/test_ros_node.cpp)
+  target_link_libraries(test_ros_node krabi_gui_ros)
+  ament_target_dependencies(test_ros_node rosgraph_msgs tf2_msgs)
 endif()
 
 ament_package()

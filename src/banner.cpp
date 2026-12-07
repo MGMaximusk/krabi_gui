@@ -1,7 +1,6 @@
 #include "krabi_gui/banner.hpp"
 
-#include <algorithm>
-#include <array>
+#include <string_view>
 
 namespace krabi_gui
 {
@@ -9,79 +8,53 @@ namespace krabi_gui
 namespace
 {
 
-// Pre-match states in which the robot accepts a recalage (see goal_strategy, pre_match_state)
-constexpr std::array<const char *, 3> kIdleStates = {"wait_tirette_in", "ready", "recalage_failed"};
-
-std::string strip(const std::string & s)
+bool recalage_in_progress(const GoalStratStatus & status)
 {
-  const char * ws = " \t\r\n\f\v";
-  const auto first = s.find_first_not_of(ws);
-  if (first == std::string::npos) {
-    return "";
-  }
-  const auto last = s.find_last_not_of(ws);
-  return s.substr(first, last - first + 1);
+  return std::string_view(status.message).starts_with(kRecalageInProgress);
 }
 
 }  // namespace
 
-std::pair<std::string, std::string> split_state(const std::string & raw)
+Banner banner(bool alive, const GoalStratStatus & status)
 {
-  const auto colon = raw.find(':');
-  if (colon == std::string::npos) {
-    return {strip(raw), ""};
-  }
-  return {strip(raw.substr(0, colon)), strip(raw.substr(colon + 1))};
-}
-
-Banner banner(
-  bool alive, const std::string & raw_state, bool tirette_inserted,
-  const std::vector<std::string> & errors)
-{
-  const auto [state, detail] = split_state(raw_state);
-  const std::string suffix = detail.empty() ? "" : " — " + detail;
-
-  if (!alive || state.empty()) {
+  if (!alive) {
     return {"ROBOT DÉMARRE…", "grey"};
   }
-  if (state == "match") {
-    return {"MATCH EN COURS", "match"};
+  const std::string & text = status.message.empty() ? status.state : status.message;
+  if (status.level >= 2) {
+    return {text, "error"};
   }
-  if (state == "end") {
-    return {"MATCH TERMINÉ — RESTART COLOR", "end"};
+  if (status.level == 1) {
+    return {text, "warn"};
   }
-  if (state == "init") {
-    return {"INITIALISATION…", "busy"};
+  if (recalage_in_progress(status) || status.state == "INIT") {
+    return {text, "busy"};
   }
-  if (state == "recalage") {
-    return {"RECALAGE EN COURS" + suffix, "busy"};
+  if (status.state == "WAIT_TIRETTE_IN") {
+    return {text, "wait"};
   }
-  if (state == "recalage_failed") {
-    return {"PAS PRÊT : " + (detail.empty() ? std::string("recalage échoué") : detail), "error"};
+  if (status.state == "WAIT_TIRETTE") {
+    return {text, "ready"};
   }
-  if (state == "wait_tirette_in" || (state == "ready" && !tirette_inserted)) {
-    return {"TIRETTE EN ATTENTE" + suffix, "wait"};
+  if (status.state == "RUN") {
+    return {text, "match"};
   }
-  if (state == "ready") {
-    if (!errors.empty()) {
-      const std::string more =
-        errors.size() > 1 ? " (+" + std::to_string(errors.size() - 1) + ")" : "";
-      return {"PAS PRÊT : " + errors.front() + more, "error"};
-    }
-    return {"ROBOT PRÊT" + suffix, "ready"};
+  if (status.state == "EXIT" || status.state == "ALL_DONE") {
+    return {text, "end"};
   }
-  return {raw_state, "grey"};
+  return {text, "grey"};
 }
 
-bool can_recalage(bool alive, const std::string & raw_state)
+bool can_recalage(bool alive, const GoalStratStatus & status)
 {
-  const std::string state = split_state(raw_state).first;
-  return alive && std::find(kIdleStates.begin(), kIdleStates.end(), state) != kIdleStates.end();
+  // Same condition as the service start_recalage (goal_strategy, recalage.cpp)
+  return alive && (status.state == "WAIT_TIRETTE_IN" || status.state == "WAIT_TIRETTE") &&
+         !recalage_in_progress(status);
 }
 
-bool can_restart(bool alive, const std::string & raw_state)
+bool can_restart(bool alive, const GoalStratStatus & status)
 {
-  return !(alive && split_state(raw_state).first == "match");
+  return !(alive && status.state == "RUN");
 }
 
 }  // namespace krabi_gui

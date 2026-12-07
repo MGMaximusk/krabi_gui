@@ -8,7 +8,6 @@
 #include "diagnostic_msgs/msg/diagnostic_array.hpp"
 #include "krabi_msgs/msg/actuators2025.hpp"
 #include "sensor_msgs/msg/battery_state.hpp"
-#include "std_msgs/msg/string.hpp"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 namespace krabi_gui
@@ -26,10 +25,23 @@ double yaw_of(const geometry_msgs::msg::Quaternion & q)
   return std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
 }
 
+// In simulation the TF carry the simulated time, which restarts at 0 with the simulator. With
+// the wall clock, the TF buffer keeps the poses of the previous run and refuses the new ones
+// (TF_OLD_DATA): the robot would not move any more until the new run reaches the old time. With
+// the sim time, the buffer sees the clock jump back and clears itself.
+rclcpp::NodeOptions node_options(const NodeOptions & options)
+{
+  rclcpp::NodeOptions node_options;
+  if (options.simu) {
+    node_options.append_parameter_override("use_sim_time", true);
+  }
+  return node_options;
+}
+
 }  // namespace
 
 KrabiGuiNode::KrabiGuiNode(GuiSink sink, NodeOptions options)
-: rclcpp::Node("krabi_gui_node"), sink_(std::move(sink)), options_(options)
+: rclcpp::Node("krabi_gui_node", node_options(options)), sink_(std::move(sink)), options_(options)
 {
   tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
   tf_timer_ = create_wall_timer(300ms, [this] {on_tf_timer();});  // 3.3 Hz
@@ -85,7 +97,11 @@ KrabiGuiNode::KrabiGuiNode(GuiSink sink, NodeOptions options)
         std::vector<RosStatus> statuses;
         statuses.reserve(msg->status.size());
         for (const auto & s : msg->status) {
-          statuses.push_back({s.name, s.level, s.message});
+          RosStatus status{s.name, s.level, s.message, {}};
+          for (const auto & kv : s.values) {
+            status.values.emplace_back(kv.key, kv.value);
+          }
+          statuses.push_back(std::move(status));
         }
         sink_.diagnostics(statuses);
       }));
@@ -100,18 +116,10 @@ KrabiGuiNode::KrabiGuiNode(GuiSink sink, NodeOptions options)
         [this](std_msgs::msg::Bool::ConstSharedPtr msg) {sink_.is_blue(msg->data);}));
   }
 
-  const auto latched = rclcpp::QoS(1).transient_local();
-  subs_.push_back(
-    create_subscription<std_msgs::msg::String>(
-      "/krabi_ns/pre_match_state", latched,
-      [this](std_msgs::msg::String::ConstSharedPtr msg) {sink_.pre_match_state(msg->data);}));
-  subs_.push_back(
-    create_subscription<geometry_msgs::msg::PoseStamped>(
-      "/krabi_ns/recalage_pose", latched,
-      [this](geometry_msgs::msg::PoseStamped::ConstSharedPtr msg) {
-        sink_.recalage_pose(msg->pose.position.x, msg->pose.position.y, yaw_of(msg->pose.orientation));
-      }));
   recalage_client_ = create_client<std_srvs::srv::Trigger>("/krabi_ns/start_recalage");
+  if (options_.simu) {  // the simulated tirette (krabi_bringup, tirette.py, hold_tirette:=True)
+    pull_tirette_client_ = create_client<std_srvs::srv::Trigger>("/krabi_ns/pull_tirette");
+  }
 
   start_pub_ = create_publisher<std_msgs::msg::Bool>("/krabi_ns/match_start", 1);
 }
@@ -210,22 +218,33 @@ void KrabiGuiNode::publish_team(bool is_blue)
   }
 }
 
-void KrabiGuiNode::start_recalage()
+void KrabiGuiNode::call_trigger(
+  const rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr & client, const std::string & what)
 {
-  if (!recalage_client_ || !recalage_client_->service_is_ready()) {
-    sink_.recalage_answer(false, "le robot ne répond pas");
+  if (!client || !client->service_is_ready()) {
+    sink_.service_answer(false, what + " ne répond pas");
     return;
   }
-  recalage_client_->async_send_request(
+  client->async_send_request(
     std::make_shared<std_srvs::srv::Trigger::Request>(),
     [this](rclcpp::Client<std_srvs::srv::Trigger>::SharedFuture future) {
       try {
         const auto response = future.get();
-        sink_.recalage_answer(response->success, response->message);
+        sink_.service_answer(response->success, response->message);
       } catch (const std::exception & e) {
-        sink_.recalage_answer(false, e.what());
+        sink_.service_answer(false, e.what());
       }
     });
+}
+
+void KrabiGuiNode::start_recalage()
+{
+  call_trigger(recalage_client_, "le robot");
+}
+
+void KrabiGuiNode::pull_tirette()
+{
+  call_trigger(pull_tirette_client_, "la tirette simulée");
 }
 
 void KrabiGuiNode::publish_start()

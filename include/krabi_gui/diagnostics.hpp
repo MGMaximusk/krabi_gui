@@ -2,10 +2,12 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <utility>
 #include <string>
 #include <vector>
 
+#include "krabi_gui/banner.hpp"
 #include "krabi_gui/system.hpp"
 
 namespace krabi_gui
@@ -16,6 +18,7 @@ struct RosStatus
   std::string name;
   int level = 0;  // diagnostic_msgs/DiagnosticStatus: 0 OK, 1 WARN, 2 ERROR, 3 STALE
   std::string message;
+  std::vector<std::pair<std::string, std::string>> values;  // key / value of the diagnostic
 };
 
 struct RosItem
@@ -23,10 +26,15 @@ struct RosItem
   std::string name;
   bool ok = false;
   bool warning = false;
+  int level = 0;
   std::string message;
+  std::string details;  // "key: value", one per line
 
   bool operator==(const RosItem & other) const = default;
 };
+
+/// The GoalStrat diagnostic ("<node>: GoalStrat"), if it is in the list.
+std::optional<GoalStratStatus> find_goal_strat(const std::vector<RosStatus> & statuses);
 
 class Diagnostics
 {

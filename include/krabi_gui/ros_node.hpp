@@ -35,9 +35,8 @@ struct GuiSink
   std::function<void(bool)> tirette_removed;
   std::function<void(const std::vector<RosStatus> &)> diagnostics;
   std::function<void(bool)> is_blue;
-  std::function<void(const std::string &)> pre_match_state;
-  std::function<void(double, double, double)> recalage_pose;
-  std::function<void(bool, const std::string &)> recalage_answer;
+  // Answer of a service (start_recalage, pull_tirette): success, message
+  std::function<void(bool, const std::string &)> service_answer;
   std::function<void(sensor_msgs::msg::Image::ConstSharedPtr)> image;
 };
 
@@ -64,11 +63,14 @@ public:
   // Publishers and services (called from the UI thread)
   void publish_team(bool is_blue);
   void start_recalage();
+  void pull_tirette();  // simulation only
   void publish_start();
 
 private:
   void on_tf_timer();
   void subscribe_camera();
+  void call_trigger(
+    const rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr & client, const std::string & what);
 
   GuiSink sink_;
   NodeOptions options_;
@@ -91,6 +93,7 @@ private:
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr team_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr start_pub_;
   rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr recalage_client_;
+  rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr pull_tirette_client_;
 };
 
 }  // namespace krabi_gui

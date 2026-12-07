@@ -1,7 +1,6 @@
 import { Theme, Backend, HoldProgress } from "globals.slint";
 import { NavBar, StateBanner } from "components.slint";
 import { PreparationPage } from "pages/preparation.slint";
-import { RecalagePage } from "pages/recalage.slint";
 import { PositionPage } from "pages/position.slint";
 import { DiagnosticPage } from "pages/diagnostic.slint";
 import { CameraPage } from "pages/camera.slint";
@@ -22,7 +21,7 @@ export component MainWindow inherits Window {
         // ── Navigation bar + state banner (all pages) ──────────────────
         NavBar {
             height: 44px;
-            names: ["Prépa", "Recalage", "Carte", "Diag", "Caméra", "Match"];
+            names: ["Prépa", "Carte", "Diag", "Caméra", "Match"];
             current: root.page;
             tab-clicked(idx) => { root.page = idx; }
         }
@@ -69,7 +68,7 @@ export component MainWindow inherits Window {
             SwipeGestureHandler {
                 width: parent.width;
                 height: parent.height;
-                handle-swipe-left: root.page < 5;
+                handle-swipe-left: root.page < 4;
                 handle-swipe-right: root.page > 0;
                 swiped => {
                     if (self.current-position.x < self.pressed-position.x) {
@@ -82,16 +81,15 @@ export component MainWindow inherits Window {
 
             strip := Rectangle {
                 x: -root.page * parent.width;
-                width: 6 * parent.width;
+                width: 5 * parent.width;
                 height: parent.height;
                 animate x { duration: 250ms; easing: ease-in-out; }
 
-                PreparationPage { x: 0 * parent.width / 6; width: root.width; height: parent.height; }
-                RecalagePage { x: 1 * parent.width / 6; width: root.width; height: parent.height; }
-                PositionPage { x: 2 * parent.width / 6; width: root.width; height: parent.height; }
-                DiagnosticPage { x: 3 * parent.width / 6; width: root.width; height: parent.height; }
-                CameraPage { x: 4 * parent.width / 6; width: root.width; height: parent.height; }
-                ScorePage { x: 5 * parent.width / 6; width: root.width; height: parent.height; }
+                PreparationPage { x: 0 * parent.width / 5; width: root.width; height: parent.height; }
+                PositionPage { x: 1 * parent.width / 5; width: root.width; height: parent.height; }
+                DiagnosticPage { x: 2 * parent.width / 5; width: root.width; height: parent.height; }
+                CameraPage { x: 3 * parent.width / 5; width: root.width; height: parent.height; }
+                ScorePage { x: 4 * parent.width / 5; width: root.width; height: parent.height; }
             }
         }
     }

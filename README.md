@@ -12,7 +12,7 @@ IHM for the robot Krabi
 
 Compatible with ROS messages from anywhere, so can be tested from simulation, or from a .mcap record: `ros2 bag play path_to_file.mcap`
 
-Pre-match state banner, Recalage tab and RESTART COLOR: see [RECALAGE.md](https://github.com/VictorDubois/goal_strategy/blob/main/docs/RECALAGE.md) (in French).
+The banner on every page shows the message of the robot's GoalStrat diagnostic (`goal_strat: GoalStrat`, with its `state` value), coloured by its level and state. The *Prépa* page has a "Pré-match" section: the tirette and the "LANCER LE RECALAGE" button (service `/krabi_ns/start_recalage`). With `--simu`, a click on the tirette calls `/krabi_ns/pull_tirette` (`hold_tirette:=True` in the simulation launch). On the *Diag* page, tap a ROS diagnostic to read its full message and values.
 
 UI in [Slint](https://slint.dev) (`ui/*.slint`), logic and ROS in C++ (`src/`). The images are embedded in the executable.
 
@@ -23,6 +23,6 @@ SLINT_PREFIX=/path/to/Slint-cpp-1.19.1-Linux-arm64 colcon build --merge-install 
 ros2 run krabi_gui krabi_gui [--simu] [--publish-tirette]
 ```
 
-(`--simu`: simulation camera topic and fixed batteries; `--publish-tirette`: the GUI chooses the team colour and publishes it.) Tests: `colcon test --packages-select krabi_gui`.
+(`--simu`: simulation camera topic, fixed batteries and simulated time (`use_sim_time`, so that the robot pose follows a restart of the simulator); `--publish-tirette`: the GUI chooses the team colour and publishes it.) Tests: `colcon test --packages-select krabi_gui`.
 
 On the real robot, there is a service dedicated: [krabi_gui.service](https://github.com/VictorDubois/krabi-startscripts/blob/main/krabi_gui.service)

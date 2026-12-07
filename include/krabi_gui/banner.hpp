@@ -4,8 +4,6 @@
 #pragma once
 
 #include <string>
-#include <utility>
-#include <vector>
 
 namespace krabi_gui
 {
@@ -13,25 +11,34 @@ namespace krabi_gui
 struct Banner
 {
   std::string text;
-  // grey, wait (yellow, blinking), busy, ready, error, match, end
+  // grey, wait (yellow, blinking), busy, ready, warn, error, match, end
   std::string kind;
 
   bool operator==(const Banner & other) const = default;
 };
 
-/// "recalage: 2/3 wall Y_MIN 0.10" -> {"recalage", "2/3 wall Y_MIN 0.10"}.
-std::pair<std::string, std::string> split_state(const std::string & raw);
+/// The GoalStrat diagnostic (goal_strategy, GoalStrat::produce_diagnostics).
+struct GoalStratStatus
+{
+  int level = 0;  // diagnostic_msgs/DiagnosticStatus: 0 OK, 1 WARN, 2 ERROR, 3 STALE
+  std::string message;
+  /// Value of the "state" key: INIT, WAIT_TIRETTE_IN, WAIT_TIRETTE, RUN, EXIT or ALL_DONE.
+  std::string state;
 
-/// alive: the robot published its state recently, and is not being restarted.
-/// errors: ROS diagnostics in error, "name : message".
-Banner banner(
-  bool alive, const std::string & raw_state, bool tirette_inserted,
-  const std::vector<std::string> & errors);
+  bool operator==(const GoalStratStatus & other) const = default;
+};
 
-/// Allow a recalage with or without the tirette, not during an action, init or match.
-bool can_recalage(bool alive, const std::string & raw_state);
+/// Message of the GoalStrat diagnostic while a recalage runs (the state does not change).
+constexpr const char * kRecalageInProgress = "Recalage bordure in progress";
+
+/// alive: GoalStrat published its diagnostic recently, and is not being restarted.
+/// The text is the message of the diagnostic, its colour comes from the level and the state.
+Banner banner(bool alive, const GoalStratStatus & status);
+
+/// Allow a recalage while waiting for the tirette, not during init, another recalage or a match.
+bool can_recalage(bool alive, const GoalStratStatus & status);
 
 /// Forbid restarting the robot during a match, unless it is silent (crashed).
-bool can_restart(bool alive, const std::string & raw_state);
+bool can_restart(bool alive, const GoalStratStatus & status);
 
 }  // namespace krabi_gui

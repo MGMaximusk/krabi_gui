@@ -7,6 +7,7 @@ using krabi_gui::Banner;
 using krabi_gui::banner;
 using krabi_gui::can_recalage;
 using krabi_gui::can_restart;
+using krabi_gui::GoalStratStatus;
 
 namespace
 {
@@ -14,9 +15,7 @@ namespace
 struct Case
 {
   bool alive;
-  std::string state;
-  bool inserted;
-  std::vector<std::string> errors;
+  GoalStratStatus status;
   std::string text;
   std::string kind;
 };
@@ -26,47 +25,56 @@ struct Case
 TEST(Banner, Rules)
 {
   const std::vector<Case> cases = {
-    {false, "ready", true, {}, "ROBOT DÉMARRE…", "grey"},
-    {true, "", true, {}, "ROBOT DÉMARRE…", "grey"},
-    {true, "wait_tirette_in", false, {}, "TIRETTE EN ATTENTE", "wait"},
-    {true, "wait_tirette_in: recalé", false, {"a : b"}, "TIRETTE EN ATTENTE — recalé", "wait"},
-    {true, "init", true, {}, "INITIALISATION…", "busy"},
-    {true, "recalage: 2/3 wall Y_MIN 0.10", false, {},
-      "RECALAGE EN COURS — 2/3 wall Y_MIN 0.10", "busy"},
-    {true, "ready", true, {}, "ROBOT PRÊT", "ready"},
-    {true, "ready: recalé", true, {}, "ROBOT PRÊT — recalé", "ready"},
-    {true, "ready", false, {}, "TIRETTE EN ATTENTE", "wait"},
-    {true, "ready", true, {"CAN : muet"}, "PAS PRÊT : CAN : muet", "error"},
-    {true, "ready", true, {"CAN : muet", "x : y"}, "PAS PRÊT : CAN : muet (+1)", "error"},
-    {true, "recalage_failed: étape 2/3 wall Y_MIN 0.10 : pas de contact", true, {},
-      "PAS PRÊT : étape 2/3 wall Y_MIN 0.10 : pas de contact", "error"},
-    {true, "match", false, {"a : b"}, "MATCH EN COURS", "match"},
-    {true, "end", false, {}, "MATCH TERMINÉ — RESTART COLOR", "end"},
+    {false, {0, "Waiting for tirette to be in", "WAIT_TIRETTE_IN"}, "ROBOT DÉMARRE…", "grey"},
+    {false, {}, "ROBOT DÉMARRE…", "grey"},
+    {true, {0, "Initialisation in progress (elevator homing)", "INIT"},
+      "Initialisation in progress (elevator homing)", "busy"},
+    {true, {0, "Waiting for tirette to be in", "WAIT_TIRETTE_IN"},
+      "Waiting for tirette to be in", "wait"},
+    {true, {0, "Waiting for tirette to be out", "WAIT_TIRETTE"},
+      "Waiting for tirette to be out", "ready"},
+    {true, {0, "Recalage bordure in progress", "WAIT_TIRETTE_IN"},
+      "Recalage bordure in progress", "busy"},
+    {true, {1, "Recalage bordure failed: no contact", "WAIT_TIRETTE_IN"},
+      "Recalage bordure failed: no contact", "warn"},
+    {true, {2, "Unable to find a transform from map to odom", "WAIT_TIRETTE"},
+      "Unable to find a transform from map to odom", "error"},
+    {true, {3, "stale", "RUN"}, "stale", "error"},
+    {true, {0, "Goalstrat running", "RUN"}, "Goalstrat running", "match"},
+    {true, {0, "All done", "ALL_DONE"}, "All done", "end"},
+    {true, {0, "Exiting", "EXIT"}, "Exiting", "end"},
+    {true, {0, "", "RUN"}, "RUN", "match"},  // no message: show the state
+    {true, {0, "whatever", "NEW_STATE"}, "whatever", "grey"},
   };
   for (const auto & c : cases) {
-    SCOPED_TRACE(c.state);
-    EXPECT_EQ(banner(c.alive, c.state, c.inserted, c.errors), (Banner{c.text, c.kind}));
+    SCOPED_TRACE(c.status.message);
+    EXPECT_EQ(banner(c.alive, c.status), (Banner{c.text, c.kind}));
   }
 }
 
 TEST(Banner, CanRecalage)
 {
-  const std::vector<std::pair<std::string, bool>> cases = {
-    {"wait_tirette_in", true}, {"wait_tirette_in: recalé", true}, {"ready", true},
-    {"recalage_failed: x", true}, {"recalage: préparation", false}, {"init", false},
-    {"match", false}, {"end", false}, {"", false},
+  const std::vector<std::pair<GoalStratStatus, bool>> cases = {
+    {{0, "Waiting for tirette to be in", "WAIT_TIRETTE_IN"}, true},
+    {{0, "Waiting for tirette to be out", "WAIT_TIRETTE"}, true},
+    {{1, "Recalage bordure failed: x", "WAIT_TIRETTE_IN"}, true},
+    {{0, "Recalage bordure in progress", "WAIT_TIRETTE_IN"}, false},
+    {{0, "Initialisation in progress (elevator homing)", "INIT"}, false},
+    {{0, "Goalstrat running", "RUN"}, false},
+    {{0, "All done", "ALL_DONE"}, false},
+    {{}, false},
   };
-  for (const auto & [state, allowed] : cases) {
-    SCOPED_TRACE(state);
-    EXPECT_EQ(can_recalage(true, state), allowed);
-    EXPECT_FALSE(can_recalage(false, state));
+  for (const auto & [status, allowed] : cases) {
+    SCOPED_TRACE(status.message);
+    EXPECT_EQ(can_recalage(true, status), allowed);
+    EXPECT_FALSE(can_recalage(false, status));
   }
 }
 
 TEST(Banner, RestartIsForbiddenOnlyDuringAMatch)
 {
-  EXPECT_FALSE(can_restart(true, "match"));
-  EXPECT_TRUE(can_restart(false, "match"));  // crashed
-  EXPECT_TRUE(can_restart(true, "end"));
-  EXPECT_TRUE(can_restart(true, "recalage: 1/3 wall X_MIN 0.10"));
+  EXPECT_FALSE(can_restart(true, {0, "Goalstrat running", "RUN"}));
+  EXPECT_TRUE(can_restart(false, {0, "Goalstrat running", "RUN"}));  // crashed
+  EXPECT_TRUE(can_restart(true, {0, "All done", "ALL_DONE"}));
+  EXPECT_TRUE(can_restart(true, {0, "Recalage bordure in progress", "WAIT_TIRETTE_IN"}));
 }

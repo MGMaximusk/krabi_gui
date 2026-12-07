@@ -12,12 +12,8 @@ double PreMatch::steady_seconds()
   return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
 
-PreMatch::PreMatch(
-  std::function<bool()> tirette_inserted, std::function<std::vector<std::string>()> errors,
-  Clock clock)
-: tirette_inserted_(std::move(tirette_inserted)),
-  errors_(std::move(errors)),
-  clock_(std::move(clock))
+PreMatch::PreMatch(Clock clock)
+: clock_(std::move(clock))
 {
   refresh();
 }
@@ -27,7 +23,7 @@ bool PreMatch::alive() const
   return !restart_at_ && last_state_ && clock_() - *last_state_ < kSilenceS;
 }
 
-void PreMatch::on_state(const std::string & state)
+void PreMatch::on_goal_strat(const GoalStratStatus & status)
 {
   const double now = clock_();
   if (restart_at_) {
@@ -35,24 +31,16 @@ void PreMatch::on_state(const std::string & state)
     const bool silent = !last_state_ || now - *last_state_ >= kSilenceS;
     if (silent || now - *restart_at_ > kRestartS) {
       restart_at_.reset();
-      if (!silent && !pose_) {  // the old stack is still there
-        pose_ = pose_before_restart_;
-      }
     }
   }
   last_state_ = now;
   if (!restart_at_) {
-    if (state != state_) {
+    if (status != status_) {
       message_.clear();
     }
-    state_ = state;
+    status_ = status;
   }
   refresh();
-}
-
-void PreMatch::on_pose(double x, double y, double theta)
-{
-  pose_ = std::array<double, 3>{x, y, theta};
 }
 
 void PreMatch::on_answer(bool success, const std::string & message)
@@ -62,15 +50,15 @@ void PreMatch::on_answer(bool success, const std::string & message)
 
 void PreMatch::refresh()
 {
-  // A robot which never published its state (older goal_strategy) cannot show that it
-  // restarted: do not hide its colour and tirette for ever.
+  // A robot which never published its diagnostic cannot show that it restarted: do not hide
+  // its colour and tirette for ever.
   if (restart_at_ && !last_state_ && clock_() - *restart_at_ > kRestartS) {
     restart_at_.reset();
   }
   const bool is_alive = alive();
-  banner_ = krabi_gui::banner(is_alive, state_, tirette_inserted_(), errors_());
-  can_recalage_ = krabi_gui::can_recalage(is_alive, state_);
-  can_restart_ = krabi_gui::can_restart(is_alive, state_);
+  banner_ = krabi_gui::banner(is_alive, status_);
+  can_recalage_ = krabi_gui::can_recalage(is_alive, status_);
+  can_restart_ = krabi_gui::can_restart(is_alive, status_);
 }
 
 void PreMatch::start_recalage()
@@ -89,10 +77,7 @@ void PreMatch::restart()
     return;
   }
   restart_at_ = clock_();
-  state_.clear();
-  // The new stack sends its own pose, or none if its recalage file is wrong
-  pose_before_restart_ = pose_;
-  pose_.reset();
+  status_ = {};
   message_.clear();
   refresh();
   if (on_restart_requested) {

@@ -41,6 +41,8 @@ private:
   void poll_system();
   void tick();
   void sync();
+  static DiagItem to_diag_item(const RosItem & item);
+  void sync_selected_diagnostic();
 
   slint::ComponentHandle<MainWindow> window_;
   NodeOptions options_;
@@ -52,6 +54,8 @@ private:
   Diagnostics diagnostics_;
   PreMatch pre_match_;
   bool recording_ = false;
+  std::string selected_diag_;  // name of the ROS diagnostic shown in detail
+  bool selected_dirty_ = false;
 
   std::shared_ptr<slint::VectorModel<DiagItem>> ros_model_;
   std::shared_ptr<slint::VectorModel<DiagItem>> services_model_;

@@ -19,15 +19,15 @@ namespace
 using namespace std::chrono_literals;
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr int kCameraPage = 4;
+constexpr int kCameraPage = 3;
 constexpr double kMaxCameraFps = 10.0;
 constexpr const char * kDefaultCameraTopic = "/krabi_ns/krabi_cam/image_raw";
 constexpr double kRobotSize = 0.11;     // m, dart of the Carte page
-constexpr double kMarkerRadius = 0.13;  // m, discs of the Recalage map
+constexpr double kRobotArrowRadius = 0.0715;  // m, arrow in the dart of the Carte page
 
 bool is_map_page(int page)
 {
-  return page == 1 || page == 2;  // Recalage, Carte: need the pose of the robot (TF)
+  return page == 1;  // Carte: needs the pose of the robot (TF)
 }
 
 std::string format(const char * fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -51,11 +51,6 @@ std::string battery_short(const char * letter, const std::optional<Battery> & b)
   return b ? format("%s: %.1fV", letter, b->voltage) : format("%s: —V", letter);
 }
 
-std::string battery_long(const std::optional<Battery> & b)
-{
-  return b ? format("%.2f V   %.0f %%", b->voltage, b->percentage * 100.0) : "—";
-}
-
 // From any thread: do the work in the UI thread, if the App still exists.
 template<class F>
 void post(const std::shared_ptr<std::atomic<bool>> & alive, F f)
@@ -72,17 +67,6 @@ void post(const std::shared_ptr<std::atomic<bool>> & alive, F f)
 App::App(slint::ComponentHandle<MainWindow> window, NodeOptions options)
 : window_(std::move(window)),
   options_(options),
-  pre_match_(
-    [this] {return tirette_.inserted;},
-    [this] {
-      std::vector<std::string> errors;
-      for (const auto & item : diagnostics_.ros_items()) {
-        if (!item.ok && !item.warning) {
-          errors.push_back(item.name + " : " + item.message);
-        }
-      }
-      return errors;
-    }),
   ros_model_(std::make_shared<slint::VectorModel<DiagItem>>()),
   services_model_(std::make_shared<slint::VectorModel<DiagItem>>())
 {
@@ -116,6 +100,16 @@ App::App(slint::ComponentHandle<MainWindow> window, NodeOptions options)
   backend.on_start_match([] {});
   backend.on_stop_match([] {});
   backend.on_start_recalage([this] {pre_match_.start_recalage();});
+  backend.on_pull_tirette([this] {
+      if (node_ && options_.simu) {
+        node_->pull_tirette();
+      }
+  });
+  backend.on_select_diagnostic([this](slint::SharedString name) {
+      selected_diag_ = std::string(name);
+      selected_dirty_ = true;
+  });
+  backend.set_simu(options_.simu);
   backend.on_restart([this] {pre_match_.restart();});
   backend.on_poweroff([] {poweroff();});
   backend.on_toggle_recording([this] {
@@ -178,18 +172,15 @@ GuiSink App::make_sink()
   sink.diagnostics = [this, alive](const std::vector<RosStatus> & statuses) {
       post(alive, [this, statuses] {
           diagnostics_.update_from_diagnostics(statuses, PreMatch::steady_seconds());
+          if (const auto goal_strat = find_goal_strat(statuses)) {
+            pre_match_.on_goal_strat(*goal_strat);
+          }
       });
   };
   sink.is_blue = [this, alive](bool is_blue) {
       post(alive, [this, is_blue] {match_.set_team_color(is_blue ? "blue" : "yellow");});
   };
-  sink.pre_match_state = [this, alive](const std::string & state) {
-      post(alive, [this, state] {pre_match_.on_state(state);});
-  };
-  sink.recalage_pose = [this, alive](double x, double y, double theta) {
-      post(alive, [this, x, y, theta] {pre_match_.on_pose(x, y, theta);});
-  };
-  sink.recalage_answer = [this, alive](bool success, const std::string & message) {
+  sink.service_answer = [this, alive](bool success, const std::string & message) {
       post(alive, [this, success, message] {pre_match_.on_answer(success, message);});
   };
   sink.image = [this, alive](sensor_msgs::msg::Image::ConstSharedPtr msg) {
@@ -238,6 +229,34 @@ void App::set_team_color(const std::string & color)
   }
 }
 
+DiagItem App::to_diag_item(const RosItem & i)
+{
+  DiagItem d;
+  d.name = ss(i.name);
+  d.ok = i.ok;
+  d.warning = i.warning;
+  d.level = i.level;
+  d.message = ss(i.message);
+  d.details = ss(i.details);
+  return d;
+}
+
+void App::sync_selected_diagnostic()
+{
+  const auto & b = window_->global<Backend>();
+  b.set_has_selection(!selected_diag_.empty());
+  DiagItem selected;
+  selected.name = ss(selected_diag_);
+  selected.level = 3;
+  selected.message = ss("Plus de nouvelles de ce diagnostic");
+  for (const auto & i : diagnostics_.ros_items()) {
+    if (i.name == selected_diag_) {
+      selected = to_diag_item(i);
+    }
+  }
+  b.set_selected_diag(selected);
+}
+
 void App::poll_system()
 {
   diagnostics_.check_ros_silence(PreMatch::steady_seconds());
@@ -281,7 +300,7 @@ void App::sync()
   b.set_robot_angle_text(ss(format("%.1f°", robot_.angle * 180.0 / kPi)));
   b.set_robot_path(ss(robot_shape_path(robot_.x, robot_.y, robot_.angle, kRobotSize)));
   b.set_robot_arrow_path(
-    ss(arrow_path(robot_.x, robot_.y, robot_.angle, kMarkerRadius * 0.55)));
+    ss(arrow_path(robot_.x, robot_.y, robot_.angle, kRobotArrowRadius)));
 
   b.set_obstacle_front_visible(robot_.obstacle_front.has_value());
   if (robot_.obstacle_front) {
@@ -297,10 +316,8 @@ void App::sync()
   // ── Batteries ────────────────────────────────────────────────────────────
   b.set_power_short_text(ss(battery_short("P", robot_.power_battery)));
   b.set_power_ok(robot_.power_battery && robot_.power_battery->ok());
-  b.set_power_long_text(ss(battery_long(robot_.power_battery)));
   b.set_elec_short_text(ss(battery_short("E", robot_.elec_battery)));
   b.set_elec_ok(robot_.elec_battery && robot_.elec_battery->ok());
-  b.set_elec_long_text(ss(battery_long(robot_.elec_battery)));
 
   // ── Tirette ──────────────────────────────────────────────────────────────
   b.set_tirette_known(tirette_.known);
@@ -312,31 +329,20 @@ void App::sync()
   b.set_can_recalage(pre_match_.can_recalage());
   b.set_can_restart(pre_match_.can_restart());
   b.set_restarting(pre_match_.restarting());
-  b.set_has_pose(pre_match_.has_pose());
-  b.set_pose_x(static_cast<float>(pre_match_.pose_x()));
-  b.set_pose_y(static_cast<float>(pre_match_.pose_y()));
-  b.set_pose_text(
-    ss(format(
-      "x %.2f   y %.2f\ncap %ld°", pre_match_.pose_x(), pre_match_.pose_y(),
-      std::lround(pre_match_.pose_theta() * 180.0 / kPi))));
-  b.set_target_arrow_path(
-    ss(pre_match_.has_pose() ?
-    arrow_path(pre_match_.pose_x(), pre_match_.pose_y(), pre_match_.pose_theta(), kMarkerRadius) :
-    std::string()));
   b.set_message(ss(pre_match_.message()));
 
   // ── Diagnostics ──────────────────────────────────────────────────────────
-  if (diagnostics_.take_ros_dirty()) {
+  const bool ros_dirty = diagnostics_.take_ros_dirty();
+  if (ros_dirty) {
     std::vector<DiagItem> items;
     for (const auto & i : diagnostics_.ros_items()) {
-      DiagItem d;
-      d.name = ss(i.name);
-      d.ok = i.ok;
-      d.warning = i.warning;
-      d.message = ss(i.message);
-      items.push_back(d);
+      items.push_back(to_diag_item(i));
     }
     ros_model_->set_vector(std::move(items));
+  }
+  if (ros_dirty || selected_dirty_) {
+    selected_dirty_ = false;
+    sync_selected_diagnostic();
   }
   if (diagnostics_.take_services_dirty()) {
     std::vector<DiagItem> items;
