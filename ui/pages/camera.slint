@@ -1,0 +1,70 @@
+import { Theme, Backend } from "../globals.slint";
+
+export component CameraPage inherits Rectangle {
+    background: #000000;
+
+    // Live camera feed
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: Backend.frame;
+        image-fit: contain;
+        visible: Backend.has-frame;
+    }
+
+    // "No signal" overlay — shown until first frame arrives
+    if !Backend.has-frame: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 240px;
+        height: 80px;
+        border-radius: 12px;
+        background: #1a1a2e;
+        border-color: #2c3354;
+        border-width: 1px;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            Text {
+                text: "Pas de signal";
+                color: #64748b;
+                font-size: 15px;
+                font-weight: 500;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: Backend.camera-topic;
+                color: #374151;
+                font-size: 11px;
+                font-family: "Monospace";
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // ── Camera source toggle (bottom-right) ────────────────────────────
+    Rectangle {
+        width: 70px;
+        height: 28px;
+        x: parent.width - self.width - 10px;
+        y: parent.height - self.height - 10px;
+        border-radius: 6px;
+        background: Backend.debug-camera ? #1e2d40 : #111827cc;
+        border-color: Backend.debug-camera ? #3b82f6 : #374151;
+        border-width: 1px;
+        animate background, border-color { duration: 150ms; }
+
+        Text {
+            text: Backend.debug-camera ? "DEBUG" : "MAIN";
+            color: Backend.debug-camera ? #93c5fd : #6b7280;
+            font-size: 11px;
+            font-family: "Monospace";
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            animate color { duration: 150ms; }
+        }
+        TouchArea { clicked => { Backend.toggle-camera(); } }
+    }
+}

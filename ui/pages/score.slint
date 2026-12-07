@@ -1,0 +1,62 @@
+import { Theme, Backend } from "../globals.slint";
+import { Caption } from "../components.slint";
+
+export component ScorePage inherits Rectangle {
+    background: Theme.bg;
+
+    VerticalLayout {
+        alignment: center;
+        padding-left: 20px;
+        padding-right: 20px;
+
+
+        // ── Current step ──────────────────────────────────────────────
+        Caption { text: "ÉTAPE"; }
+        Rectangle { height: 8px; }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 500px;
+                height: 40px;
+                border-radius: 8px;
+                background: Theme.surface;
+                border-color: Theme.border;
+                border-width: 1px;
+                Text {
+                    text: Backend.strategy-step != "" ? Backend.strategy-step : "En attente…";
+                    color: Backend.strategy-step != "" ? Theme.text-pri : Theme.text-sec;
+                    font-size: 14px;
+                    font-italic: Backend.strategy-step == "";
+                    font-weight: 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        Rectangle { height: 28px; }
+
+        // ── Remaining time ────────────────────────────────────────────
+        Caption { text: "TEMPS RESTANT"; }
+        Rectangle { height: 4px; }
+        Text {
+            text: Backend.time-remaining + "s";
+            font-size: 96px;
+            font-weight: 700;
+            color: Backend.time-remaining <= 10 ? Theme.red : Theme.green;
+            horizontal-alignment: center;
+            animate color { duration: 400ms; }
+        }
+        Rectangle { height: 16px; }
+
+        // ── Score ─────────────────────────────────────────────────────
+        Caption { text: "SCORE"; }
+        Rectangle { height: 4px; }
+        Text {
+            text: Backend.score;
+            color: Theme.text-pri;
+            font-size: 52px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+    }
+}

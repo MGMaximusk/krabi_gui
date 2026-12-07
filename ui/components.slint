@@ -1,0 +1,310 @@
+import { Theme, Backend, DiagItem, HoldProgress } from "globals.slint";
+
+// Rounded clickable box with a label: the building block of every button.
+export component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <color> fg: Theme.text-pri;
+    in property <color> bg: Theme.surface;
+    in property <color> bg-hover: bg;
+    in property <color> bg-pressed: bg-hover;
+    in property <color> line: Theme.border;
+    in property <length> line-width: 1px;
+    in property <length> font-size: 13px;
+    in property <int> font-weight: 600;
+    in property <length> letter-spacing: 1px;
+    in property <string> font-family: "";
+    in property <bool> enabled: true;
+    callback clicked();
+
+    border-radius: 10px;
+    border-width: line-width;
+    border-color: line;
+    background: !enabled ? bg : area.pressed ? bg-pressed : area.has-hover ? bg-hover : bg;
+    animate background { duration: 150ms; }
+
+    Text {
+        text: root.text;
+        color: root.fg;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        font-family: root.font-family;
+        letter-spacing: root.letter-spacing;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Small grey caption above a block of the Prépa / Match pages.
+export component Caption inherits Text {
+    color: Theme.text-sec;
+    font-size: 11px;
+    letter-spacing: 2px;
+    font-weight: 500;
+    horizontal-alignment: center;
+}
+
+export component NavBar inherits Rectangle {
+    in property <[string]> names;
+    in property <int> current;
+    callback tab-clicked(int);
+
+    background: Theme.surface;
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+    // Sliding accent underline
+    Rectangle {
+        height: 2px;
+        y: parent.height - self.height;
+        width: parent.width / names.length;
+        x: current * self.width;
+        background: Theme.accent;
+        animate x { duration: 180ms; easing: ease-out; }
+    }
+    for name[i] in names: Rectangle {
+        x: i * parent.width / names.length;
+        width: parent.width / names.length;
+        height: parent.height;
+
+        Text {
+            text: name;
+            font-size: 13px;
+            font-weight: root.current == i ? 600 : 400;
+            color: root.current == i ? Theme.accent : Theme.text-sec;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            animate color { duration: 150ms; }
+        }
+        TouchArea { clicked => { root.tab-clicked(i); } }
+    }
+}
+
+// State of the robot, on every page. Not clickable, never blocks navigation.
+// Rules: src/banner.cpp
+export component StateBanner inherits Rectangle {
+    property <string> kind: Backend.banner-kind;
+    property <bool> blinking: kind == "wait";
+    property <bool> lit: true;
+
+    property <color> style-bg:
+          kind == "wait"  ? #facc15
+        : kind == "busy"  ? #1e3a8a
+        : kind == "ready" ? #15803d
+        : kind == "warn"  ? #92400e
+        : kind == "error" ? #991b1b
+        : kind == "match" ? #181c28
+        : kind == "end"   ? #422006
+        : #1f2430;
+    property <color> style-fg:
+          kind == "wait"  ? #1a1000
+        : kind == "busy"  ? #dbeafe
+        : kind == "ready" ? #f0fdf4
+        : kind == "warn"  ? #fffbeb
+        : kind == "error" ? #fef2f2
+        : kind == "match" ? #86efac
+        : kind == "end"   ? #fcd34d
+        : #94a3b8;
+    property <color> style-line:
+          kind == "wait"  ? #facc15
+        : kind == "busy"  ? #3b82f6
+        : kind == "ready" ? #22c55e
+        : kind == "warn"  ? #f59e0b
+        : kind == "error" ? #ef4444
+        : kind == "match" ? #22c55e
+        : kind == "end"   ? #f59e0b
+        : #374151;
+
+    // Blinks the background only: the text stays readable
+    background: blinking && !lit ? #422006 : style-bg;
+
+    Timer {
+        interval: 500ms;
+        running: root.blinking;
+        triggered => { root.lit = !root.lit; }
+    }
+    changed blinking => { root.lit = true; }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: root.style-line;
+    }
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: Backend.banner-text;
+        color: root.blinking && !root.lit ? #facc15 : root.style-fg;
+        overflow: elide;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 1px;
+    }
+}
+
+// Button to hold pressed for `hold-time` to confirm. The progress fills the button and the
+// outline of the whole screen (HoldProgress, drawn by MainWindow), in the colour of the button.
+export component HoldButton inherits Rectangle {
+    in property <string> text;
+    in property <color> tone;           // outline, progress and screen outline
+    in property <color> fg: tone;
+    in property <color> bg: #1a1000;
+    in property <length> font-size: 12px;
+    in property <duration> hold-time: 2s;
+    in property <bool> enabled: true;
+    callback confirmed();
+
+    property <float> p: area.pressed && enabled ? 1.0 : 0.0;
+    animate p { duration: area.pressed ? root.hold-time : 150ms; easing: linear; }
+    changed p => {
+        HoldProgress.tone = root.tone;
+        HoldProgress.value = root.p;
+        if (root.p >= 0.999) {
+            root.confirmed();
+        }
+    }
+
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: tone;
+    background: bg;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        width: parent.width * root.p;
+        background: root.tone.with-alpha(0.35);
+    }
+    Text {
+        text: root.text;
+        color: root.fg;
+        font-size: root.font-size;
+        font-weight: 600;
+        letter-spacing: 1px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+    }
+}
+
+export component DiagnosticItem inherits Rectangle {
+    in property <string> name;
+    in property <bool> status: true;
+    in property <bool> warning: false;  // WARN level (orange), only when status is false
+    in property <string> value;         // shown instead of OK / KO / WARN when set
+    in property <bool> selected: false;
+    in property <bool> clickable: false;
+    in property <length> row-height: 36px;
+    // Widest the name and the value are kept whole, beyond that they are cut ("…")
+    in property <length> name-max: 200px;
+    in property <length> value-max: 240px;
+    callback clicked();
+
+    property <color> tone: status ? #22c55e : (warning ? #f59e0b : #ef4444);
+
+    height: root.row-height;
+    background: selected ? Theme.surface2 : transparent;
+    border-radius: 6px;
+
+    if root.clickable: TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 10px;
+
+        // Status LED with a subtle glow
+        Rectangle {
+            width: 18px;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                background: root.tone.with-alpha(0.2);
+                animate background { duration: 300ms; }
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: root.tone;
+                animate background { duration: 300ms; }
+            }
+        }
+        // Name and value are both cut if they do not fit, but neither takes all the room.
+        // A long message is cut here: the full text is in the detail panel
+        Text {
+            horizontal-stretch: 1;
+            min-width: Math.min(self.preferred-width, root.name-max);
+            text: root.name;
+            color: Theme.text-pri;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            horizontal-stretch: 1;
+            min-width: Math.min(self.preferred-width, root.value-max);
+            horizontal-alignment: right;
+            text: root.value != "" ? root.value : (root.status ? "OK" : (root.warning ? "WARN" : "KO"));
+            overflow: elide;
+            color: root.tone;
+            font-size: 12px;
+            font-weight: 600;
+            font-family: "Monospace";
+            vertical-alignment: center;
+            animate color { duration: 300ms; }
+        }
+    }
+}
+
+export component DiagnosticSection inherits Rectangle {
+    in property <string> title;
+
+    background: Theme.surface;
+    border-radius: 10px;
+    border-color: Theme.border;
+    border-width: 1px;
+
+    VerticalLayout {
+        padding: 16px;
+
+        Text {
+            text: root.title;
+            color: Theme.text-pri;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            horizontal-alignment: center;
+        }
+        Rectangle {
+            height: 21px;
+            Rectangle {
+                y: 10px;
+                height: 1px;
+                background: Theme.border;
+            }
+        }
+        VerticalLayout {
+            @children
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}

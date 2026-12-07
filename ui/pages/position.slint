@@ -1,0 +1,313 @@
+import { Theme, Backend } from "../globals.slint";
+import { Field } from "../field.slint";
+
+component ToggleButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked();
+
+    width: 72px;
+    height: 28px;
+    border-radius: 6px;
+    background: on ? #1e2d40 : Theme.bg;
+    border-color: on ? Theme.accent : Theme.border;
+    border-width: 1px;
+    animate background, border-color { duration: 120ms; }
+
+    Text {
+        text: root.text;
+        color: root.on ? Theme.accent : Theme.text-sec;
+        font-size: 11px;
+        font-family: "Monospace";
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        animate color { duration: 120ms; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component CoordText inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 4px;
+    Text {
+        text: root.label + ":";
+        color: Theme.text-sec;
+        font-size: 12px;
+        font-family: "Monospace";
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.value;
+        color: Theme.text-pri;
+        font-size: 13px;
+        font-family: "Monospace";
+        font-weight: 500;
+        vertical-alignment: center;
+    }
+}
+
+export component PositionPage inherits Rectangle {
+    property <bool> show-map: true;
+    property <bool> show-grid: true;
+
+    // 6 arrangements of 2 blue + 2 yellow (true = blue)
+    property <[[bool]]> all-configs: [
+        [true, true, false, false],
+        [true, false, true, false],
+        [true, false, false, true],
+        [false, true, true, false],
+        [false, true, false, true],
+        [false, false, true, true],
+    ];
+    property <[int]> group-configs: [0, 0, 0, 0, 0, 0, 0, 0];
+    property <int> selected-group: -1;
+    property <length> popup-x;   // anchor of the popup, in the map area
+    property <length> popup-y;
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        // ── Map area ───────────────────────────────────────────────────
+        map-area := Rectangle {
+            vertical-stretch: 1;
+            property <length> scale: Math.min(self.width / 3.0, self.height / 2.0);
+            property <length> ox: (self.width - 3.0 * scale) / 2;
+            property <length> oy: (self.height - 2.0 * scale) / 2;
+
+            // Table
+            Rectangle {
+                x: map-area.ox;
+                y: map-area.oy;
+                width: 3.0 * map-area.scale;
+                height: 2.0 * map-area.scale;
+                background: #1a3a2a;
+
+                if root.show-map: Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: @image-url("../../res/table.png");
+                    image-fit: fill;
+                }
+                Rectangle {
+                    border-width: 2px;
+                    border-color: #ffffff80;
+                }
+
+                if root.show-grid: Rectangle {
+                    for i in 29: Rectangle {
+                        x: (i + 1) * 0.1 * map-area.scale;
+                        width: 0.5px;
+                        background: #ffffff1f;
+                    }
+                    for i in 19: Rectangle {
+                        y: (i + 1) * 0.1 * map-area.scale;
+                        height: 0.5px;
+                        background: #ffffff1f;
+                    }
+                    // 50 cm lines
+                    for i in 5: Rectangle {
+                        x: (i + 1) * 0.5 * map-area.scale;
+                        width: 1px;
+                        background: #ffffff47;
+                    }
+                    for i in 3: Rectangle {
+                        y: (i + 1) * 0.5 * map-area.scale;
+                        height: 1px;
+                        background: #ffffff47;
+                    }
+                }
+
+                // ── Game element groups ────────────────────────────────
+                for g[gi] in Field.groups: Rectangle {
+                    property <float> hw: g.horizontal ? 0.075 : 0.10;
+                    property <float> hh: g.horizontal ? 0.10 : 0.075;
+
+                    for ri in 4: Rectangle {
+                        property <float> rhw: g.horizontal ? 0.075 : 0.025;
+                        property <float> rhh: g.horizontal ? 0.025 : 0.075;
+                        property <float> rcx: g.horizontal ? g.x : g.x - 0.075 + ri * 0.05;
+                        property <float> rcy: g.horizontal ? g.y - 0.075 + ri * 0.05 : g.y;
+                        x: (1.5 - rcx - rhw) * map-area.scale;
+                        y: (1.0 + rcy - rhh) * map-area.scale;
+                        width: 2 * rhw * map-area.scale;
+                        height: 2 * rhh * map-area.scale;
+                        background: root.all-configs[root.group-configs[gi]][ri] ? #005b96 : #f7b500;
+                        border-width: root.selected-group == gi ? 1.5px : 0.5px;
+                        border-color: root.selected-group == gi ? #ffffff : #ffffff73;
+                    }
+
+                    // Click detection, over the whole group
+                    TouchArea {
+                        x: (1.5 - (g.x + hw)) * map-area.scale;
+                        y: (1.0 + g.y - hh) * map-area.scale;
+                        width: 2 * hw * map-area.scale;
+                        height: 2 * hh * map-area.scale;
+                        enabled: root.selected-group < 0;
+                        clicked => {
+                            root.selected-group = gi;
+                            root.popup-x = map-area.ox + (1.5 - g.x) * map-area.scale;
+                            root.popup-y = map-area.oy + (1.0 + g.y) * map-area.scale;
+                        }
+                    }
+                }
+
+                // ── Robot ──────────────────────────────────────────────
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: 3.0;
+                    viewbox-height: 2.0;
+                    commands: Backend.robot-path;
+                    fill: Backend.team-color == "blue" ? Theme.accent : Theme.yellow;
+                    stroke: #ffffff;
+                    stroke-width: 1.5px;
+                }
+                Rectangle {
+                    property <length> r: Math.max(2.5px, 0.02 * map-area.scale);
+                    x: (1.5 - Backend.robot-x) * map-area.scale - r;
+                    y: (1.0 + Backend.robot-y) * map-area.scale - r;
+                    width: 2 * r;
+                    height: 2 * r;
+                    border-radius: r;
+                    background: #ffffff;
+                }
+
+                // ── Obstacles ──────────────────────────────────────────
+                if Backend.obstacle-front-visible: Rectangle {
+                    property <length> r: Math.max(8px, 0.075 * map-area.scale);
+                    x: (1.5 - Backend.obstacle-front-x) * map-area.scale - r;
+                    y: (1.0 + Backend.obstacle-front-y) * map-area.scale - r;
+                    width: 2 * r;
+                    height: 2 * r;
+                    border-radius: r;
+                    background: #dc2626d9;
+                    border-width: 1.5px;
+                    border-color: #ffffff;
+                }
+                if Backend.obstacle-behind-visible: Rectangle {
+                    property <length> r: Math.max(8px, 0.075 * map-area.scale);
+                    x: (1.5 - Backend.obstacle-behind-x) * map-area.scale - r;
+                    y: (1.0 + Backend.obstacle-behind-y) * map-area.scale - r;
+                    width: 2 * r;
+                    height: 2 * r;
+                    border-radius: r;
+                    background: #dc2626d9;
+                    border-width: 1.5px;
+                    border-color: #ffffff;
+                }
+            }
+
+            // Backdrop — closes the popup when clicking outside it
+            if root.selected-group >= 0: TouchArea {
+                clicked => { root.selected-group = -1; }
+            }
+
+            // ── Config picker popup ────────────────────────────────────
+            if root.selected-group >= 0: Rectangle {
+                property <length> card: 54px;
+                property <length> gap: 6px;
+                property <length> pad: 10px;
+                property <bool> horizontal: Field.groups[root.selected-group].horizontal;
+
+                width: 3 * card + 2 * gap + 2 * pad;
+                height: 2 * card + gap + 2 * pad + 22px;   // 22 for the title row
+                x: Math.max(4px, Math.min(root.popup-x - self.width / 2, map-area.width - self.width - 4px));
+                y: Math.max(4px, Math.min(
+                    root.popup-y - self.height - 12px < 4px ? root.popup-y + 12px : root.popup-y - self.height - 12px,
+                    map-area.height - self.height - 4px));
+                border-radius: 8px;
+                background: #0f1117;
+                border-color: #374151;
+                border-width: 1px;
+
+                // Consume all clicks so they don't reach the backdrop
+                TouchArea { }
+
+                Text {
+                    y: pad - 2px;
+                    width: parent.width;
+                    text: "Configuration";
+                    color: #9ca3af;
+                    font-size: 11px;
+                    font-family: "Monospace";
+                    horizontal-alignment: center;
+                }
+                for cfg in 6: Rectangle {
+                    property <bool> current: root.group-configs[root.selected-group] == cfg;
+                    x: pad + Math.mod(cfg, 3) * (card + gap);
+                    y: pad + 22px + Math.floor(cfg / 3) * (card + gap);
+                    width: card;
+                    height: card;
+                    border-radius: 5px;
+                    background: current ? #1e3a5f : #1f2937;
+                    border-color: current ? #60a5fa : #374151;
+                    border-width: current ? 2px : 1px;
+
+                    // Mini colour preview
+                    Rectangle {
+                        property <length> m-long: 32px;
+                        property <length> m-short: 7px;
+                        property <length> m-gap: 2px;
+                        property <bool> horiz: Field.groups[root.selected-group].horizontal;
+                        width: horiz ? m-long : 4 * m-short + 3 * m-gap;
+                        height: horiz ? 4 * m-short + 3 * m-gap : m-long;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+
+                        for ri in 4: Rectangle {
+                            x: parent.horiz ? 0px : ri * (parent.m-short + parent.m-gap);
+                            y: parent.horiz ? ri * (parent.m-short + parent.m-gap) : 0px;
+                            width: parent.horiz ? parent.m-long : parent.m-short;
+                            height: parent.horiz ? parent.m-short : parent.m-long;
+                            background: root.all-configs[cfg][ri] ? #005b96 : #f7b500;
+                        }
+                    }
+                    TouchArea {
+                        clicked => {
+                            root.group-configs[root.selected-group] = cfg;
+                            root.selected-group = -1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Status bar ─────────────────────────────────────────────────
+        Rectangle {
+            height: 44px;
+            background: Theme.surface;
+
+            Rectangle {
+                height: 1px;
+                y: 0px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 12px;
+                spacing: 24px;
+
+                CoordText { label: "X"; value: Backend.robot-x-text; }
+                CoordText { label: "Y"; value: Backend.robot-y-text; }
+                CoordText { label: "θ"; value: Backend.robot-angle-text; }
+                Rectangle { horizontal-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: center;
+                    ToggleButton {
+                        text: "CARTE";
+                        on: root.show-map;
+                        clicked => { root.show-map = !root.show-map; }
+                    }
+                    ToggleButton {
+                        text: "GRILLE";
+                        on: root.show-grid;
+                        clicked => { root.show-grid = !root.show-grid; }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,17 @@
+[Unit]
+Description=Krabi robot GUI
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=1
+User=ubuntu
+# The GUI draws on the screen (DRM) and reads the touchscreen (evdev)
+SupplementaryGroups=video input render tty
+ExecStart=/home/ubuntu/krabi_gui_bin/startKrabiGui.sh
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

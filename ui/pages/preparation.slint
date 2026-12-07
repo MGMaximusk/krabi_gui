@@ -1,0 +1,256 @@
+import { Theme, Backend } from "../globals.slint";
+import { PillButton, Caption, HoldButton } from "../components.slint";
+
+component TeamButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <color> tone;       // border colour when selected
+    in property <color> bg-on;
+    in property <color> fg-on;
+    callback clicked();
+
+    width: 160px;
+    height: 72px;
+    border-radius: 12px;
+    background: selected ? bg-on : Theme.surface;
+    border-color: selected ? tone : Theme.border;
+    border-width: selected ? 2px : 1px;
+    animate background, border-color { duration: 200ms; }
+
+    // Glow
+    Rectangle {
+        border-radius: parent.border-radius;
+        border-color: root.tone.with-alpha(0.25);
+        border-width: root.selected ? 6px : 0px;
+        animate border-width { duration: 200ms; }
+    }
+    Text {
+        text: root.text;
+        color: root.selected ? root.fg-on : Theme.text-sec;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        animate color { duration: 200ms; }
+    }
+    TouchArea {
+        enabled: Backend.team-color-editable;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PreparationPage inherits Rectangle {
+    // After RESTART COLOR, the old stack may still be talking
+    property <string> robot-color: Backend.team-color-known && !Backend.restarting ? Backend.team-color : "";
+    property <bool> tirette-known: Backend.tirette-known && !Backend.restarting;
+    property <bool> inserted: Backend.tirette-inserted;
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        alignment: center;
+
+
+        // ── Team colour ───────────────────────────────────────────────
+        Caption {
+            text: Backend.team-color-editable ? "COULEUR D'ÉQUIPE"
+                : root.robot-color != "" ? "COULEUR LUE PAR LE ROBOT"
+                : "COULEUR PAS ENCORE LUE";
+        }
+        Rectangle { height: 10px; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 16px;
+            TeamButton {
+                text: "BLEU";
+                selected: root.robot-color == "blue";
+                tone: #3b82f6;
+                bg-on: #1e3a8a;
+                fg-on: #93c5fd;
+                clicked => { Backend.set-team-color("blue"); }
+            }
+            TeamButton {
+                text: "JAUNE";
+                selected: root.robot-color == "yellow";
+                tone: #f59e0b;
+                bg-on: #422006;
+                fg-on: #fcd34d;
+                clicked => { Backend.set-team-color("yellow"); }
+            }
+        }
+        Rectangle { height: 24px; }
+
+        // ── Strategy ──────────────────────────────────────────────────
+        Caption { text: "STRATÉGIE"; }
+        Rectangle { height: 10px; }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 200px;
+                height: 44px;
+                border-radius: 10px;
+                background: Theme.surface;
+                border-color: Theme.border;
+                border-width: 1px;
+                Text {
+                    text: "— à définir —";
+                    color: Theme.text-sec;
+                    font-size: 13px;
+                    font-italic: true;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        Rectangle { height: 24px; }
+
+        // ── Pre-match: tirette and recalage ───────────────────────────
+        Caption { text: "PRÉ-MATCH"; }
+        Rectangle { height: 10px; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 16px;
+
+            // In simulation, a click pulls the simulated tirette
+            Rectangle {
+                width: 200px;
+                height: 44px;
+                border-radius: 10px;
+                background: !root.tirette-known ? Theme.surface : root.inserted ? #052e16 : #1f0e0e;
+                border-color: !root.tirette-known ? Theme.border : root.inserted ? #22c55e : #ef4444;
+                border-width: 1px;
+                animate background, border-color { duration: 250ms; }
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 10px;
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: !root.tirette-known ? Theme.border : root.inserted ? #22c55e : #ef4444;
+                            animate background { duration: 250ms; }
+                        }
+                    }
+                    Text {
+                        text: !root.tirette-known ? "TIRETTE ?" : root.inserted ? "TIRETTE EN PLACE" : "TIRETTE ABSENTE";
+                        color: !root.tirette-known ? Theme.text-sec : root.inserted ? #86efac : #fca5a5;
+                        font-size: 13px;
+                        font-weight: 600;
+                        letter-spacing: 1px;
+                        vertical-alignment: center;
+                        animate color { duration: 250ms; }
+                    }
+                }
+                TouchArea {
+                    enabled: Backend.simu;
+                    clicked => { Backend.pull-tirette(); }
+                }
+            }
+
+            PillButton {
+                width: 200px;
+                height: 44px;
+                text: "LANCER LE RECALAGE";
+                font-size: 12px;
+                enabled: Backend.can-recalage;
+                fg: Backend.can-recalage ? #dbeafe : Theme.text-sec;
+                bg: Backend.can-recalage ? #1e3a8a : Theme.surface;
+                bg-pressed: #1e3a5f;
+                line: Backend.can-recalage ? Theme.accent : Theme.border;
+                clicked => { Backend.start-recalage(); }
+            }
+        }
+        // Refusal of the robot (or of the simulated tirette)
+        Text {
+            height: 20px;
+            text: Backend.message;
+            color: #fca5a5;
+            font-size: 12px;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Rectangle { height: 4px; }
+
+        // ── Actions ───────────────────────────────────────────────────
+        HorizontalLayout {
+            alignment: center;
+            spacing: 16px;
+            PillButton {
+                width: 150px;
+                height: 52px;
+                text: "ANNULER";
+                fg: #fca5a5;
+                bg: #1f0e0e;
+                bg-hover: #991b1b;
+                bg-pressed: #7f1d1d;
+                line: #ef4444;
+                clicked => { Backend.stop-match(); }
+            }
+            PillButton {
+                width: 150px;
+                height: 52px;
+                text: "GO !";
+                fg: #86efac;
+                bg: #052e16;
+                bg-hover: #15803d;
+                bg-pressed: #14532d;
+                line: #22c55e;
+                font-size: 16px;
+                font-weight: 700;
+                letter-spacing: 2px;
+                clicked => { Backend.start-match(); }
+            }
+        }
+    }
+
+    // ── Poweroff button — bottom-left corner. Hold 2 s to confirm ─────
+    pwr := HoldButton {
+        x: 12px;
+        y: parent.height - self.height - 12px;
+        width: 96px;
+        height: 36px;
+        text: "ÉTEINDRE";
+        tone: #ef4444;
+        fg: #fca5a5;
+        bg: #1f0e0e;
+        confirmed => { Backend.poweroff(); }
+    }
+
+    // ── REC toggle — bottom-left, right of poweroff ───────────────────
+    PillButton {
+        x: pwr.x + pwr.width + 8px;
+        y: parent.height - self.height - 12px;
+        width: 80px;
+        height: 36px;
+        border-radius: 8px;
+        text: "● REC";
+        fg: Backend.recording ? #fca5a5 : #6b7280;
+        bg: Backend.recording ? #7f1d1d : #1a1000;
+        line: Backend.recording ? #ef4444 : #374151;
+        font-size: 12px;
+        font-family: "Monospace";
+        font-weight: 700;
+        letter-spacing: 0px;
+        clicked => { Backend.toggle-recording(); }
+    }
+
+    // ── Restart krabi_color — bottom-right corner. Hold 2 s to confirm ──
+    HoldButton {
+        x: parent.width - self.width - 12px;
+        y: parent.height - self.height - 12px;
+        width: 124px;
+        height: 36px;
+        text: "RESTART COLOR";
+        font-size: 11px;
+        enabled: Backend.can-restart;   // never during a match
+        tone: Backend.can-restart ? #f59e0b : Theme.border;
+        fg: Backend.can-restart ? #fcd34d : Theme.text-sec;
+        confirmed => { Backend.restart(); }
+    }
+}

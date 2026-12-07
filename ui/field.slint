@@ -1,0 +1,30 @@
+import { Theme, Backend } from "globals.slint";
+
+// Table: 3 m (X, horizontal) × 2 m (Y, vertical), origin at the centre of the table.
+// Robot frame: X positive = left, Y positive = bottom, 0° pointing towards bottom.
+// Mapping, in metres from the top-left corner of the table: (1.5 - x, 1.0 + y).
+// Same convention as the SVG paths built in src/geometry.cpp.
+
+export struct CrateGroup {
+    x: float,
+    y: float,
+    // "H": long axis along X (150×50 mm), 4 rects stacked in Y.
+    // "V": long axis along Y (50×150 mm), 4 rects stacked in X.
+    horizontal: bool,
+}
+
+export global Field {
+    out property <float> width-m: 3.0;
+    out property <float> height-m: 2.0;
+    // Map-frame centres of the crates at the start of the match.
+    out property <[CrateGroup]> groups: [
+        { x: 1.325, y: -0.20, horizontal: true },
+        { x: 1.325, y: 0.60, horizontal: true },
+        { x: 0.40, y: 0.825, horizontal: false },
+        { x: 0.35, y: 0.2, horizontal: false },
+        { x: -1.325, y: -0.20, horizontal: true },
+        { x: -1.325, y: 0.60, horizontal: true },
+        { x: -0.40, y: 0.825, horizontal: false },
+        { x: -0.35, y: 0.2, horizontal: false },
+    ];
+}

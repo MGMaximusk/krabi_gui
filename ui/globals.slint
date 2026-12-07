@@ -1,0 +1,104 @@
+// Design tokens + the interface between the UI and the C++ side (src/app.cpp).
+
+export struct DiagItem {
+    name: string,
+    ok: bool,
+    warning: bool,
+    level: int,       // 0 OK, 1 WARN, 2 ERROR, 3 STALE
+    message: string,
+    details: string,  // key: value, one per line
+}
+
+export global Theme {
+    out property <color> bg: #0f1117;
+    out property <color> surface: #181c28;
+    out property <color> surface2: #1e2438;
+    out property <color> border: #2c3354;
+    out property <color> text-pri: #e2e8f0;
+    out property <color> text-sec: #64748b;
+    out property <color> accent: #3b82f6;
+    out property <color> green: #22c55e;
+    out property <color> red: #ef4444;
+    out property <color> yellow: #f59e0b;
+}
+
+// Progress of a long press (see HoldButton), drawn around the whole screen by MainWindow.
+export global HoldProgress {
+    in-out property <float> value: 0.0;  // 0..1
+    in-out property <color> tone: #ef4444;
+}
+
+// Everything the C++ side pushes (in) and everything the UI asks for (callbacks).
+export global Backend {
+    // ── Match ──────────────────────────────────────────────────────────────
+    in property <string> team-color: "blue";
+    in property <bool> team-color-known;
+    in property <bool> team-color-editable;
+    in property <int> score;
+    in property <int> time-remaining: 100;
+    in property <string> strategy-step;
+
+    // ── Robot pose, obstacles (table frame, metres, see field.slint) ───────
+    in property <float> robot-x;
+    in property <float> robot-y;
+    in property <float> robot-angle;
+    in property <string> robot-x-text: "0.000 m";
+    in property <string> robot-y-text: "0.000 m";
+    in property <string> robot-angle-text: "0.0°";
+    in property <string> robot-path;         // SVG path of the robot, in table metres
+    in property <string> robot-arrow-path;   // small arrow of the robot, Carte page
+    in property <bool> obstacle-front-visible;
+    in property <float> obstacle-front-x;
+    in property <float> obstacle-front-y;
+    in property <bool> obstacle-behind-visible;
+    in property <float> obstacle-behind-x;
+    in property <float> obstacle-behind-y;
+
+    // ── Batteries ──────────────────────────────────────────────────────────
+    in property <string> power-short-text: "P: —V";
+    in property <bool> power-ok;
+    in property <string> elec-short-text: "E: —V";
+    in property <bool> elec-ok;
+
+    // ── Tirette ────────────────────────────────────────────────────────────
+    in property <bool> tirette-known;
+    in property <bool> tirette-inserted;
+
+    // ── Pre-match (banner, recalage) ───────────────────────────────────────
+    in property <string> banner-text: "ROBOT DÉMARRE…";
+    in property <string> banner-kind: "grey";
+    in property <bool> can-recalage;
+    in property <bool> can-restart;
+    in property <bool> restarting;
+    in property <string> message;  // refusal of a service (start_recalage, pull_tirette)
+    in property <bool> simu;       // a click on the tirette pulls the simulated one
+
+    // ── Diagnostics ────────────────────────────────────────────────────────
+    in property <[DiagItem]> ros-items;
+    in property <DiagItem> selected-diag;  // ROS diagnostic shown in detail
+    in property <bool> has-selection;
+    in property <[DiagItem]> services;
+    in property <bool> can-bus;
+    in property <bool> wifi;
+    in property <string> wifi-ip;
+    in property <bool> recording;
+
+    // ── Camera ─────────────────────────────────────────────────────────────
+    in property <bool> has-frame;
+    in property <image> frame;
+    in property <string> camera-topic;
+    in property <bool> debug-camera;
+
+    // ── Requests from the UI ───────────────────────────────────────────────
+    callback page-changed(int);
+    callback set-team-color(string);
+    callback start-match();
+    callback stop-match();
+    callback start-recalage();
+    callback pull-tirette();
+    callback select-diagnostic(string);
+    callback restart();
+    callback poweroff();
+    callback toggle-recording();
+    callback toggle-camera();
+}
